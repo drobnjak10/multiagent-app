@@ -22,28 +22,51 @@ const events = readFileSync(file, 'utf8')
   .split('\n')
   .filter(Boolean)
   .map((l) => JSON.parse(l))
-  .filter((e) => (!since || e.ts >= since) && (!until || e.ts <= until));
+  .sort((a, b) => a.ts.localeCompare(b.ts));
 
-const starts = new Map(
-  events.filter((e) => e.event === 'SubagentStart').map((e) => [e.agent_id, e]),
-);
-const runs = events
-  .filter((e) => e.event === 'SubagentStop')
-  .map((stop) => {
-    const start = starts.get(stop.agent_id);
-    const u = stop.usage ?? {};
-    return {
-      agent: stop.agent_type ?? '?',
-      started: start?.ts ?? null,
-      seconds: start ? Math.round((Date.parse(stop.ts) - Date.parse(start.ts)) / 1000) : null,
-      input: u.input_tokens ?? 0,
-      cache_write: u.cache_creation_input_tokens ?? 0,
-      cache_read: u.cache_read_input_tokens ?? 0,
-      output: u.output_tokens ?? 0,
-      tool_calls: u.tool_calls ?? 0,
-      models: (u.models ?? []).join(','),
-    };
+// A resumed subagent (SendMessage) keeps its agent_id and its transcript keeps growing, so:
+// - pair each stop with the latest start before it;
+// - its usage is cumulative, so report the delta since the previous stop of the same agent.
+// Computed over ALL events, then filtered by --since/--until, so deltas stay correct.
+const KEYS = [
+  'input_tokens',
+  'cache_creation_input_tokens',
+  'cache_read_input_tokens',
+  'output_tokens',
+  'tool_calls',
+];
+const lastStart = new Map();
+const lastUsage = new Map();
+const allRuns = [];
+for (const e of events) {
+  if (e.event === 'SubagentStart') {
+    lastStart.set(e.agent_id, e);
+    continue;
+  }
+  if (e.event !== 'SubagentStop') continue;
+  const start = lastStart.get(e.agent_id);
+  const total = e.usage ?? {};
+  const prev = lastUsage.get(e.agent_id) ?? {};
+  const delta = Object.fromEntries(KEYS.map((k) => [k, (total[k] ?? 0) - (prev[k] ?? 0)]));
+  if (e.usage) lastUsage.set(e.agent_id, total);
+  allRuns.push({
+    agent: e.agent_type ?? '?',
+    agent_id: e.agent_id,
+    resumed: prev.output_tokens !== undefined,
+    started: start?.ts ?? null,
+    stopped: e.ts,
+    seconds: start ? Math.round((Date.parse(e.ts) - Date.parse(start.ts)) / 1000) : null,
+    input: delta.input_tokens,
+    cache_write: delta.cache_creation_input_tokens,
+    cache_read: delta.cache_read_input_tokens,
+    output: delta.output_tokens,
+    tool_calls: delta.tool_calls,
+    models: (total.models ?? []).join(','),
   });
+}
+const runs = allRuns.filter(
+  (r) => (!since || r.stopped >= since) && (!until || r.stopped <= until),
+);
 
 if (args.includes('--json')) {
   console.log(JSON.stringify(runs, null, 2));
@@ -63,7 +86,7 @@ const header = [
   'model',
 ];
 const rows = runs.map((r) => [
-  r.agent,
+  r.resumed ? `${r.agent} (resumed)` : r.agent,
   r.started ?? '–',
   fmt(r.seconds),
   fmt(r.input),
