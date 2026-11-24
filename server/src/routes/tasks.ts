@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createTaskSchema, updateTaskSchema } from '@app/shared';
+import { createTaskSchema, listTasksQuerySchema, updateTaskSchema } from '@app/shared';
 import type { TaskService } from '../services/taskService.js';
 import { parseOrThrow } from '../validation.js';
 
@@ -7,8 +7,9 @@ import { parseOrThrow } from '../validation.js';
 export function createTaskRouter(service: TaskService): Router {
   const router = Router();
 
-  router.get('/', async (_req, res) => {
-    res.json(await service.list());
+  router.get('/', async (req, res) => {
+    const params = parseOrThrow(listTasksQuerySchema, req.query);
+    res.json(await service.list(params));
   });
 
   // Registered before '/:id' so "stats" is not treated as an id.

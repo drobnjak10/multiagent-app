@@ -39,6 +39,36 @@ function computeStats(tasks: Task[]): TaskStats {
   };
 }
 
+/** Mirrors the server: filter, search (title, trimmed, case-insensitive), sort, then page. */
+function listTasks(all: Task[], url: URL) {
+  const status = url.searchParams.get('status');
+  const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+  const page = Number(url.searchParams.get('page') ?? 1);
+  const limit = Number(url.searchParams.get('limit') ?? 10);
+  const matches = all
+    .filter((t) => !status || t.status === status)
+    .filter((t) => !search || t.title.toLowerCase().includes(search))
+    .sort((a, b) =>
+      a.createdAt !== b.createdAt
+        ? a.createdAt < b.createdAt
+          ? 1
+          : -1
+        : a.id < b.id
+          ? 1
+          : a.id > b.id
+            ? -1
+            : 0,
+    );
+  const offset = (page - 1) * limit;
+  return {
+    items: matches.slice(offset, offset + limit),
+    total: matches.length,
+    page,
+    limit,
+    totalPages: Math.max(1, Math.ceil(matches.length / limit)),
+  };
+}
+
 export function installFakeApi(initial: Task[] = []) {
   const state = { tasks: [...initial], nextId: 1 };
   const notFound = () => json({ error: { code: 'NOT_FOUND', message: 'Task not found' } }, 404);
@@ -49,7 +79,7 @@ export function installFakeApi(initial: Task[] = []) {
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     const id = url.pathname.match(/^\/api\/tasks\/([^/]+)$/)?.[1];
 
-    if (method === 'GET' && url.pathname === '/api/tasks') return json(state.tasks);
+    if (method === 'GET' && url.pathname === '/api/tasks') return json(listTasks(state.tasks, url));
     if (method === 'GET' && url.pathname === '/api/tasks/stats')
       return json(computeStats(state.tasks));
     if (method === 'POST' && url.pathname === '/api/tasks') {

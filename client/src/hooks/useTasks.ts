@@ -1,16 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateTaskInput, UpdateTaskInput } from '@app/shared';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from '@app/shared';
 import { tasksApi } from '../api/tasks';
 
 /** Query keys: everything task-related lives under ['tasks'] so one invalidation refreshes it all. */
 export const taskKeys = {
   all: ['tasks'] as const,
-  list: () => [...taskKeys.all, 'list'] as const,
+  list: (query: ListTasksQuery) => [...taskKeys.all, 'list', query] as const,
   stats: () => [...taskKeys.all, 'stats'] as const,
 };
 
-export function useTasks() {
-  return useQuery({ queryKey: taskKeys.list(), queryFn: tasksApi.list });
+export function useTasks(query: ListTasksQuery) {
+  return useQuery({
+    queryKey: taskKeys.list(query),
+    queryFn: () => tasksApi.list(query),
+    placeholderData: keepPreviousData,
+  });
 }
 
 export function useTaskStats() {

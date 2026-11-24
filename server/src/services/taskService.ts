@@ -2,7 +2,9 @@ import {
   TASK_PRIORITIES,
   TASK_STATUSES,
   type CreateTaskData,
+  type ListTasksParams,
   type Task,
+  type TaskListResponse,
   type TaskStats,
 } from '@app/shared';
 import { NotFoundError } from '../errors.js';
@@ -11,8 +13,14 @@ import type { TaskChanges, TaskRepository } from '../repositories/taskRepository
 export class TaskService {
   constructor(private readonly repository: TaskRepository) {}
 
-  list(): Promise<Task[]> {
-    return this.repository.findAll();
+  async list({ status, search, page, limit }: ListTasksParams): Promise<TaskListResponse> {
+    const { items, total } = await this.repository.findMany({
+      status,
+      search,
+      offset: (page - 1) * limit,
+      limit,
+    });
+    return { items, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) };
   }
 
   async get(id: string): Promise<Task> {

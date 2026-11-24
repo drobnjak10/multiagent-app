@@ -1,3 +1,5 @@
+import type { Task } from './task';
+
 export const API_PREFIX = '/api' as const;
 
 export interface HealthResponse {
@@ -18,3 +20,17 @@ export interface ApiErrorBody {
     details?: ApiErrorDetail[];
   };
 }
+
+export interface Paginated<T> {
+  items: T[];
+  /** Matches after filter and search, before paging. */
+  total: number;
+  /** Echoed, after defaults. */
+  page: number;
+  /** Echoed, after defaults. */
+  limit: number;
+  /** max(1, ceil(total / limit)), so an empty list is "page 1 of 1". */
+  totalPages: number;
+}
+
+export type TaskListResponse = Paginated<Task>;

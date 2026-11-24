@@ -53,4 +53,88 @@ describe('InMemoryTaskRepository', () => {
     expect(await repo.delete(task.id)).toBe(true);
     expect(await repo.findAll()).toEqual([]);
   });
+
+  describe('findMany', () => {
+    const seeded = () => new InMemoryTaskRepository({ initial: createSeedTasks() });
+    const idsOf = (r: { items: Array<{ id: string }> }) => r.items.map((t) => t.id);
+
+    it('returns all tasks newest first with the total', async () => {
+      const r = await seeded().findMany({ offset: 0, limit: 100 });
+      expect(r.total).toBe(12);
+      expect(idsOf(r)[0]).toBe('seed-12');
+      expect(idsOf(r)[11]).toBe('seed-01');
+    });
+
+    it('slices by offset and limit while total ignores paging', async () => {
+      const r = await seeded().findMany({ offset: 2, limit: 3 });
+      expect(idsOf(r)).toEqual(['seed-10', 'seed-09', 'seed-08']);
+      expect(r.total).toBe(12);
+    });
+
+    it('returns no items when offset is past the end', async () => {
+      const r = await seeded().findMany({ offset: 50, limit: 10 });
+      expect(r).toEqual({ items: [], total: 12 });
+    });
+
+    it('filters by status before counting', async () => {
+      const r = await seeded().findMany({ status: 'in_progress', offset: 0, limit: 2 });
+      expect(idsOf(r)).toEqual(['seed-06', 'seed-05']);
+      expect(r.total).toBe(3);
+    });
+
+    it('searches titles case-insensitively', async () => {
+      const r = await seeded().findMany({ search: 'PLAYWRIGHT', offset: 0, limit: 10 });
+      expect(idsOf(r)).toEqual(['seed-07']);
+    });
+
+    it('does not search descriptions', async () => {
+      const r = await seeded().findMany({ search: 'contrast', offset: 0, limit: 10 });
+      expect(r).toEqual({ items: [], total: 0 });
+    });
+
+    it('treats an empty search as no filter', async () => {
+      const r = await seeded().findMany({ search: '', offset: 0, limit: 100 });
+      expect(r.total).toBe(12);
+    });
+
+    it('combines status and search', async () => {
+      const r = await seeded().findMany({ status: 'todo', search: 'add', offset: 0, limit: 10 });
+      expect(idsOf(r)).toEqual(['seed-07']);
+      expect(r.total).toBe(1);
+    });
+
+    it('breaks createdAt ties by id descending', async () => {
+      const repo = new InMemoryTaskRepository({
+        now: () => new Date('2026-11-24T10:00:00.000Z'),
+        generateId: (() => {
+          const queue = ['b', 'c', 'a'];
+          return () => queue.shift()!;
+        })(),
+      });
+      for (const title of ['one', 'two', 'three']) await repo.create({ ...newTask, title });
+      const r = await repo.findMany({ offset: 0, limit: 10 });
+      expect(idsOf(r)).toEqual(['c', 'b', 'a']);
+      const paged = [
+        ...idsOf(await repo.findMany({ offset: 0, limit: 1 })),
+        ...idsOf(await repo.findMany({ offset: 1, limit: 1 })),
+        ...idsOf(await repo.findMany({ offset: 2, limit: 1 })),
+      ];
+      expect(paged).toEqual(['c', 'b', 'a']);
+    });
+
+    it('findAll uses the same tie-breaker', async () => {
+      const ts = '2026-11-24T10:00:00.000Z';
+      const mk = (id: string) => ({ ...newTask, id, createdAt: ts, updatedAt: ts });
+      const repo = new InMemoryTaskRepository({ initial: [mk('a'), mk('c'), mk('b')] });
+      expect((await repo.findAll()).map((t) => t.id)).toEqual(['c', 'b', 'a']);
+    });
+
+    it('returns copies so callers cannot mutate stored state', async () => {
+      const repo = seeded();
+      const { items } = await repo.findMany({ offset: 0, limit: 1 });
+      items[0]!.title = 'mutated';
+      const again = await repo.findMany({ offset: 0, limit: 1 });
+      expect(again.items[0]!.title).toBe('Fix date formatting bug');
+    });
+  });
 });

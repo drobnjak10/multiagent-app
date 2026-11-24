@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Task } from '@app/shared';
-import type { NewTask, TaskChanges, TaskRepository } from './taskRepository.js';
+import type {
+  FindManyOptions,
+  FindManyResult,
+  NewTask,
+  TaskChanges,
+  TaskRepository,
+} from './taskRepository.js';
 
 export interface InMemoryTaskRepositoryOptions {
   initial?: Task[];
@@ -24,10 +30,28 @@ export class InMemoryTaskRepository implements TaskRepository {
   }
 
   async findAll(): Promise<Task[]> {
-    // Newest first; copies so callers cannot mutate stored state.
-    return [...this.tasks.values()]
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map((task) => ({ ...task }));
+    // Copies so callers cannot mutate stored state.
+    return this.sorted().map((task) => ({ ...task }));
+  }
+
+  async findMany({ status, search, offset, limit }: FindManyOptions): Promise<FindManyResult> {
+    const needle = search?.toLowerCase();
+    const matches = this.sorted().filter(
+      (task) =>
+        (status === undefined || task.status === status) &&
+        (!needle || task.title.toLowerCase().includes(needle)),
+    );
+    return {
+      items: matches.slice(offset, offset + limit).map((task) => ({ ...task })),
+      total: matches.length,
+    };
+  }
+
+  /** Deterministic order: createdAt desc, then id desc, so pages never overlap or skip. */
+  private sorted(): Task[] {
+    return [...this.tasks.values()].sort(
+      (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
+    );
   }
 
   async findById(id: string): Promise<Task | undefined> {

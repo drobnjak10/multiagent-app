@@ -39,6 +39,22 @@ export const updateTaskSchema = z
     message: 'At least one field must be provided',
   });
 
+export const SEARCH_MAX = 100;
+export const PAGE_SIZE_DEFAULT = 10;
+export const PAGE_SIZE_MAX = 100;
+
+export const listTasksQuerySchema = z.object({
+  status: taskStatusSchema.optional(),
+  search: z
+    .string()
+    .trim()
+    .max(SEARCH_MAX)
+    .optional()
+    .transform((s) => (s ? s : undefined)), // '' / '   ' -> no filter
+  page: z.coerce.number<number>().int().min(1).default(1),
+  limit: z.coerce.number<number>().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
+});
+
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
 export type TaskPriority = z.infer<typeof taskPrioritySchema>;
 export type Task = z.infer<typeof taskSchema>;
@@ -47,6 +63,11 @@ export type CreateTaskInput = z.input<typeof createTaskSchema>;
 /** What the server works with after parsing (defaults applied). */
 export type CreateTaskData = z.output<typeof createTaskSchema>;
 export type UpdateTaskInput = z.input<typeof updateTaskSchema>;
+
+/** What the client sends for GET /api/tasks. */
+export type ListTasksQuery = z.input<typeof listTasksQuerySchema>;
+/** What the server works with after parsing (defaults applied). */
+export type ListTasksParams = z.output<typeof listTasksQuerySchema>;
 
 export interface TaskStats {
   total: number;

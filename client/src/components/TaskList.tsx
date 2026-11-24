@@ -5,13 +5,19 @@ interface TaskListProps {
   tasks: Task[];
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
+  emptyMessage?: string;
 }
 
-export function TaskList({ tasks, onEdit, onDelete }: TaskListProps) {
+export function TaskList({
+  tasks,
+  onEdit,
+  onDelete,
+  emptyMessage = 'No tasks yet. Create your first task to get started.',
+}: TaskListProps) {
   if (tasks.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-        No tasks yet. Create your first task to get started.
+        {emptyMessage}
       </p>
     );
   }
